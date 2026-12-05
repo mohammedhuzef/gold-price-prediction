@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AU-ML // Gold Price Prediction &amp; Live Bullion Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/plotly.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <!-- TOP BAR -->
+    <header class="topbar nb-card">
+      <div class="topbar-brand">
+        <div class="brand-badges">
+          <span class="nb-tag nb-tag-gold">AU-ML // TERMINAL</span>
+          <span class="nb-tag nb-tag-ink" id="status-pill">CONNECTING...</span>
+        </div>
+        <h1>GOLD PRICE PREDICTION</h1>
+        <p class="subtitle" id="header-subtitle">
+          Loading live Indian bullion &amp; COMEX spot feeds...
+        </p>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="sync-meta">
+          <span class="meta-label">FEED SOURCE</span>
+          <span class="meta-value mono" id="source-label">--</span>
+          <span class="meta-sub mono" id="synced-at">Syncing...</span>
+        </div>
+        <button type="button" id="refresh-btn" class="nb-btn nb-btn-gold">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+          <span>REFRESH FEEDS</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- FALLBACK / ERROR BANNER -->
+    <div id="alert-banner" class="alert-banner nb-card hidden" role="alert">
+      <span class="nb-tag nb-tag-ink">NOTICE</span>
+      <span id="alert-message"></span>
+    </div>
+
+    <!-- CONTROL DECK -->
+    <section class="control-deck nb-card" aria-label="Market Configuration">
+      <div class="control-group control-city">
+        <label class="field-label" for="city-select">CITY / MARKET FEED</label>
+        <div class="city-inputs">
+          <select id="city-select" class="nb-input nb-select"></select>
+          <div id="custom-rate-wrap" class="custom-rate-wrap hidden">
+            <label class="field-label-inline" for="custom-rate-input">24K (₹/10g)</label>
+            <input type="number" id="custom-rate-input" class="nb-input mono" min="1000" step="50" value="127800" />
+          </div>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="field-label">GOLD PURITY</span>
+        <div class="segmented" id="purity-toggle" role="group" aria-label="Gold Purity">
+          <button type="button" class="seg-btn active" data-purity="24">24K · 99.9%</button>
+          <button type="button" class="seg-btn" data-purity="22">22K · 91.6%</button>
+        </div>
+      </div>
+
+      <div class="control-group control-unit">
+        <span class="field-label">DISPLAY UNIT</span>
+        <div class="segmented segmented-wrap" id="unit-toggle" role="group" aria-label="Display Unit">
+          <button type="button" class="seg-btn active" data-unit="10g">₹ / 10g</button>
+          <button type="button" class="seg-btn" data-unit="1g">₹ / 1g</button>
+          <button type="button" class="seg-btn" data-unit="8g">₹ / 8g Pavan</button>
+          <button type="button" class="seg-btn" data-unit="oz_inr">₹ / Troy Oz</button>
+          <button type="button" class="seg-btn" data-unit="oz_usd">$ / COMEX Oz</button>
+        </div>
+      </div>
+
+      <div class="control-group control-telemetry">
+        <span class="field-label">LIVE FX &amp; SPOT</span>
+        <div class="telemetry-strip">
+          <div class="mini-stat">
+            <span class="mini-k">USD/INR</span>
+            <span class="mini-v mono" id="tel-usdinr">--</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-k">24K BENCH</span>
+            <span class="mini-v mono" id="tel-bench24">--</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 HERO KPI CARDS -->
+    <section class="kpi-grid" aria-label="Executive Summary Metrics">
+      <article class="kpi-card nb-card">
+        <div class="kpi-head">
+          <span class="kpi-label">LIVE MARKET PRICE</span>
+          <span class="nb-tag nb-tag-cream mono" id="kpi-today-date">--</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-live-price">--</div>
+        <div class="kpi-footer">
+          <span class="delta-pill mono" id="kpi-today-delta">--</span>
+          <span class="kpi-unit mono" id="kpi-unit-label">--</span>
+        </div>
+      </article>
+
+      <article class="kpi-card kpi-card-gold nb-card">
+        <div class="kpi-head">
+          <span class="kpi-label">NEXT-DAY ML FORECAST</span>
+          <span class="nb-tag nb-tag-ink mono" id="kpi-next-date">--</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-forecast-price">--</div>
+        <div class="kpi-footer">
+          <span class="delta-pill mono" id="kpi-forecast-delta">--</span>
+          <span class="kpi-unit mono" id="kpi-ratio-pill">R̂ = --</span>
+        </div>
+      </article>
+
+      <article class="kpi-card nb-card" id="kpi-signal-card">
+        <div class="kpi-head">
+          <span class="kpi-label">MODEL TRADING SIGNAL</span>
+          <span class="nb-tag nb-tag-ink">ML SIGNAL</span>
+        </div>
+        <div class="signal-stamp" id="kpi-signal-title">--</div>
+        <div class="kpi-footer">
+          <span class="signal-sub" id="kpi-signal-sub">Momentum across 1d, 2d, 3d &amp; 7d lags</span>
+        </div>
+      </article>
+
+      <article class="kpi-card nb-card">
+        <div class="kpi-head">
+          <span class="kpi-label">COMEX SPOT BENCHMARK</span>
+          <span class="nb-tag nb-tag-cream">NEW YORK</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-comex-price">--</div>
+        <div class="kpi-footer">
+          <span class="delta-pill mono" id="kpi-comex-delta">--</span>
+          <span class="kpi-unit mono">24h Futures</span>
+        </div>
+      </article>
+    </section>
+
+    <!-- INTERACTIVE CHART SECTION -->
+    <section class="chart-card nb-card" aria-label="Interactive Gold Price Chart">
+      <div class="section-header chart-header">
+        <div>
+          <div class="section-kicker">MARKET TELEMETRY &amp; ML PROJECTION</div>
+          <h2 id="chart-title">INTERACTIVE PRICE TREND &amp; NEXT-DAY TARGET</h2>
+        </div>
+
+        <div class="chart-controls">
+          <div class="segmented" id="timeframe-toggle" role="group" aria-label="Timeframe">
+            <button type="button" class="seg-btn active" data-tf="1d">1D</button>
+            <button type="button" class="seg-btn" data-tf="4h">4H</button>
+            <button type="button" class="seg-btn" data-tf="1h">1H</button>
+            <button type="button" class="seg-btn" data-tf="15m">15M</button>
+          </div>
+
+          <div class="segmented" id="chart-style-toggle" role="group" aria-label="Chart Style">
+            <button type="button" class="seg-btn active" data-style="line">TREND LINE</button>
+            <button type="button" class="seg-btn" data-style="candle">CANDLESTICK</button>
+          </div>
+
+          <label class="nb-check">
+            <input type="checkbox" id="toggle-bands" checked />
+            <span>TARGET &amp; SUPPORT BANDS</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="chart-stage">
+        <div id="price-chart" class="plotly-box"></div>
+        <div id="chart-loading" class="chart-loading hidden">LOADING MARKET SERIES...</div>
+      </div>
+    </section>
+
+    <!-- SPLIT GRID 1: ROI SIMULATOR + WEIGHT TABLE & ACCURACY -->
+    <section class="split-grid">
+      <!-- ROI SIMULATOR -->
+      <article class="nb-card panel">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">CAPITAL SIMULATOR</div>
+            <h2>INVESTMENT PROFIT &amp; ROI</h2>
+          </div>
+          <span class="nb-tag nb-tag-gold" id="roi-karat-badge">24K</span>
+        </div>
+
+        <p class="panel-desc">
+          Estimate physical gold quantity and projected next-day portfolio value based on today's active rate.
+        </p>
+
+        <div class="roi-input-row">
+          <div class="field-stack">
+            <label class="field-label" for="invest-capital">INVESTMENT CAPITAL (₹ INR)</label>
+            <input type="number" id="invest-capital" class="nb-input mono" min="1000" step="5000" value="100000" />
+          </div>
+          <div class="preset-row" aria-label="Capital Presets">
+            <button type="button" class="nb-btn nb-btn-small preset-btn" data-amount="25000">₹25K</button>
+            <button type="button" class="nb-btn nb-btn-small preset-btn active" data-amount="100000">₹1L</button>
+            <button type="button" class="nb-btn nb-btn-small preset-btn" data-amount="500000">₹5L</button>
+            <button type="button" class="nb-btn nb-btn-small preset-btn" data-amount="1000000">₹10L</button>
+          </div>
+        </div>
+
+        <div class="roi-results">
+          <div class="stat-box">
+            <span class="stat-k">PHYSICAL GOLD ACQUIRED</span>
+            <span class="stat-v mono" id="roi-grams">--</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-k">PROJECTED NEXT-DAY VALUE</span>
+            <span class="stat-v mono" id="roi-next-val">--</span>
+          </div>
+          <div class="stat-box stat-box-highlight" id="roi-profit-box">
+            <span class="stat-k">PROJECTED NET GAIN / LOSS</span>
+            <span class="stat-v mono" id="roi-profit">--</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- VERIFIED RATES & ACCURACY -->
+      <article class="nb-card panel">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">BULLION MATRIX &amp; BENCHMARKS</div>
+            <h2>WEIGHT RATES &amp; MODEL ACCURACY</h2>
+          </div>
+          <span class="nb-tag nb-tag-cream" id="rates-city-badge">INDIA</span>
+        </div>
+
+        <table class="nb-table" aria-label="Gold Rates by Weight">
+          <thead>
+            <tr>
+              <th>WEIGHT / PURITY</th>
+              <th>LIVE RATE (₹)</th>
+              <th>TODAY</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>10 Grams <span class="muted">(24K Pure)</span></td>
+              <td class="mono bold" id="wt-10g-24">--</td>
+              <td class="mono" id="wt-shift-24">--</td>
+            </tr>
+            <tr>
+              <td>10 Grams <span class="muted">(22K Hallmark)</span></td>
+              <td class="mono bold" id="wt-10g-22">--</td>
+              <td class="mono" id="wt-shift-22">--</td>
+            </tr>
+            <tr>
+              <td>8 Grams <span class="muted">(1 Pavan 22K)</span></td>
+              <td class="mono bold" id="wt-8g-22">--</td>
+              <td class="mono" id="wt-shift-8g">--</td>
+            </tr>
+            <tr>
+              <td>1 Gram <span class="muted">(24K / 22K)</span></td>
+              <td class="mono bold" id="wt-1g-both">--</td>
+              <td class="mono muted">Spot/g</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="metrics-strip">
+          <div class="metrics-head">
+            <span class="field-label">HOLDOUT VALIDATION METRICS</span>
+            <span class="mono muted" id="metrics-obs">-- trading days</span>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric-cell">
+              <span class="metric-k">MAPE</span>
+              <span class="metric-v mono" id="met-mape">--</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-k">RMSE</span>
+              <span class="metric-v mono" id="met-rmse">--</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-k">HIT RATE</span>
+              <span class="metric-v mono" id="met-dir">--</span>
+            </div>
+          </div>
+          <p class="metrics-note">
+            Measured on the latest 20% chronological holdout split. Error metrics describe historical backtesting, not guaranteed returns.
+          </p>
+        </div>
+      </article>
+    </section>
+
+    <!-- SPLIT GRID 2: CUSTOM SCENARIO + UNDER THE HOOD -->
+    <section class="split-grid">
+      <!-- CUSTOM SCENARIO -->
+      <article class="nb-card panel">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">WHAT-IF SANDBOX</div>
+            <h2>CUSTOM SCENARIO CALCULATOR</h2>
+          </div>
+          <button type="button" id="reset-scenario-btn" class="nb-btn nb-btn-small">RESET LIVE</button>
+        </div>
+
+        <p class="panel-desc">
+          Enter custom historical prices (<span class="mono" id="scenario-unit-tag">--</span>) to test how the Ridge ratio model reacts to momentum shifts.
+        </p>
+
+        <form id="scenario-form" class="scenario-form">
+          <div class="scenario-inputs">
+            <div class="field-stack">
+              <label class="field-label" for="sc-p1">1 DAY AGO (LATEST)</label>
+              <input type="number" id="sc-p1" class="nb-input mono" min="0.01" step="any" required />
+            </div>
+            <div class="field-stack">
+              <label class="field-label" for="sc-p2">2 DAYS AGO</label>
+              <input type="number" id="sc-p2" class="nb-input mono" min="0.01" step="any" required />
+            </div>
+            <div class="field-stack">
+              <label class="field-label" for="sc-p3">3 DAYS AGO</label>
+              <input type="number" id="sc-p3" class="nb-input mono" min="0.01" step="any" required />
+            </div>
+            <div class="field-stack">
+              <label class="field-label" for="sc-p7">7 DAYS AGO</label>
+              <input type="number" id="sc-p7" class="nb-input mono" min="0.01" step="any" required />
+            </div>
+          </div>
+
+          <button type="submit" class="nb-btn nb-btn-gold nb-btn-full">CALCULATE SCENARIO PREDICTION</button>
+        </form>
+
+        <div id="scenario-result" class="scenario-result hidden">
+          <div class="scenario-result-top">
+            <span class="field-label">SIMULATED NEXT-DAY TARGET</span>
+            <span class="delta-pill mono" id="sc-res-delta">--</span>
+          </div>
+          <div class="scenario-price mono" id="sc-res-price">--</div>
+          <div class="scenario-meta-grid">
+            <div>
+              <span class="stat-k">1D MOMENTUM</span>
+              <span class="mono bold" id="sc-res-mom">--</span>
+            </div>
+            <div>
+              <span class="stat-k">MULTIPLIER (R̂)</span>
+              <span class="mono bold" id="sc-res-ratio">--</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- UNDER THE HOOD -->
+      <article class="nb-card panel panel-indigo">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">TRANSPARENT ML ENGINE</div>
+            <h2>UNDER THE HOOD</h2>
+          </div>
+          <span class="nb-tag nb-tag-ink">RIDGE RATIO</span>
+        </div>
+
+        <div class="explain-block">
+          <h3>Why Momentum Ratios Instead of Raw Prices?</h3>
+          <p>
+            Gold traded near <strong>$1,600/oz</strong> in 2013 versus <strong id="exp-live-usd">$3,600+/oz</strong> today.
+            A model trained on raw levels gets anchored to historical prices. Instead, our Ridge-regularized regressor predicts the
+            <strong>next-day multiplier</strong> (<span class="mono">R̂ = Pₜ / Pₜ₋₁</span>) from scale-invariant lag ratios:
+            <span class="mono">ratio_1_2</span>, <span class="mono">ratio_1_3</span>, and <span class="mono">ratio_1_7</span>.
+          </p>
+        </div>
+
+        <div class="formula-box">
+          <div class="formula-label">FITTED RIDGE EQUATION</div>
+          <div class="formula-code mono" id="formula-text">Loading equation...</div>
+          <div class="formula-sub mono">Predicted Tomorrow = Today's Price × R̂</div>
+        </div>
+
+        <div class="live-inputs-grid">
+          <div class="input-chip">
+            <span class="chip-k">ratio_1_2 (1d)</span>
+            <span class="chip-v mono" id="mod-r12">--</span>
+          </div>
+          <div class="input-chip">
+            <span class="chip-k">ratio_1_3 (2d)</span>
+            <span class="chip-v mono" id="mod-r13">--</span>
+          </div>
+          <div class="input-chip">
+            <span class="chip-k">ratio_1_7 (7d)</span>
+            <span class="chip-v mono" id="mod-r17">--</span>
+          </div>
+          <div class="input-chip input-chip-gold">
+            <span class="chip-k">Multiplier R̂</span>
+            <span class="chip-v mono" id="mod-rhat">--</span>
+          </div>
+        </div>
+
+        <div class="calc-proof mono" id="calc-proof">--</div>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>AU-ML BULLION FORECASTER · NEO-BRUTALISM TERMINAL</span>
+      <span class="mono">RIDGE RATIO ENGINE // LIVE COMEX &amp; INDIA FEEDS</span>
+    </footer>
+  </div>
+</body>
+</html>

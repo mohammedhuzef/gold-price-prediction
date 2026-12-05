@@ -1,5 +1,9 @@
 pandas
 joblib
-streamlit
+starlette
+uvicorn
 yfinance
 plotly
+beautifulsoup4
+requests
+scikit-learn

@@ -1,0 +1,15 @@
+{
+  "model_name": "Dynamic Momentum Ratio Regressor",
+  "test_observations": 712,
+  "mape_percent": 1.024,
+  "mae": 37.52,
+  "rmse": 58.14,
+  "r2": 0.9958,
+  "directional_accuracy_percent": 52.1,
+  "intercept": 1.012499,
+  "coefficients": {
+    "ratio_1_2": -0.00552,
+    "ratio_1_3": -0.004753,
+    "ratio_1_7": -0.002111
+  }
+}
