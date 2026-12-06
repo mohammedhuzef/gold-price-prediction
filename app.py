@@ -14,6 +14,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from market_service import (
+    DEFAULT_PARITY_FACTOR,
     TROY_OUNCE_GRAMS,
     build_chart_payload,
     clear_market_cache,
@@ -62,7 +63,11 @@ async def api_overview(request):
 
     use_cache = not refresh
     live_market = fetch_live_market_overview(use_cache=use_cache)
-    df_daily, using_local_fallback = get_daily_dataframe(use_cache=use_cache)
+    df_daily, using_local_fallback = get_daily_dataframe(
+        use_cache=use_cache,
+        fallback_usd_inr=float(live_market.get("usd_inr", 92.25)),
+        parity_factor=float(live_market.get("india_parity_factor", DEFAULT_PARITY_FACTOR)),
+    )
     if df_daily.empty or len(df_daily) < 8:
         return JSONResponse(
             {"error": "Market data is unavailable. Add a valid CSV file in the data folder."},
@@ -96,7 +101,13 @@ async def api_chart(request):
     timeframe = request.query_params.get("timeframe", "1d")
     refresh = request.query_params.get("refresh") == "1"
     try:
-        payload = build_chart_payload(model, timeframe=timeframe, use_cache=not refresh)
+        live_market = fetch_live_market_overview(use_cache=not refresh)
+        payload = build_chart_payload(
+            model,
+            timeframe=timeframe,
+            use_cache=not refresh,
+            live_market=live_market,
+        )
         return JSONResponse(payload)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)

@@ -769,6 +769,38 @@ h2 {
   color: var(--muted);
 }
 
+.history-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-scroll {
+  max-height: 210px;
+  overflow-y: auto;
+  border: var(--border-thin);
+}
+
+.history-scroll .nb-table {
+  border: none;
+}
+
+.nb-table-compact th,
+.nb-table-compact td {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.shift-up {
+  color: var(--mint-ink);
+  font-weight: 800;
+}
+
+.shift-down {
+  color: var(--coral-ink);
+  font-weight: 800;
+}
+
 /* SCENARIO FORM */
 .scenario-form {
   display: flex;

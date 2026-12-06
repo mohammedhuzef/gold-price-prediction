@@ -91,6 +91,10 @@
             <span class="mini-k">24K BENCH</span>
             <span class="mini-v mono" id="tel-bench24">--</span>
           </div>
+          <div class="mini-stat">
+            <span class="mini-k">INDIA PARITY</span>
+            <span class="mini-v mono" id="tel-parity">--</span>
+          </div>
         </div>
       </div>
     </section>
@@ -286,8 +290,30 @@
             </div>
           </div>
           <p class="metrics-note">
-            Measured on the latest 20% chronological holdout split. Error metrics describe historical backtesting, not guaranteed returns.
+            Measured on the latest 20% chronological holdout split (<span id="metrics-range" class="mono">--</span>). Error metrics describe historical backtesting, not guaranteed returns.
           </p>
+        </div>
+
+        <div class="history-strip">
+          <div class="metrics-head">
+            <span class="field-label">VERIFIED INDIAN RETAIL LEDGER (GOODRETURNS 10-DAY)</span>
+            <span class="mono muted">₹ / 10g</span>
+          </div>
+          <div class="history-scroll">
+            <table class="nb-table nb-table-compact" aria-label="10-Day Indian Retail Gold Rates">
+              <thead>
+                <tr>
+                  <th>DATE</th>
+                  <th>24K (10g)</th>
+                  <th>22K (10g)</th>
+                  <th>SHIFT</th>
+                </tr>
+              </thead>
+              <tbody id="retail-history-body">
+                <tr><td colspan="4" class="muted">Loading Indian retail history...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </article>
     </section>
@@ -361,12 +387,14 @@
         </div>
 
         <div class="explain-block">
-          <h3>Why Momentum Ratios Instead of Raw Prices?</h3>
+          <h3>Real-World Indian INR Momentum Regressor</h3>
           <p>
-            Gold traded near <strong>$1,600/oz</strong> in 2013 versus <strong id="exp-live-usd">$3,600+/oz</strong> today.
-            A model trained on raw levels gets anchored to historical prices. Instead, our Ridge-regularized regressor predicts the
-            <strong>next-day multiplier</strong> (<span class="mono">R̂ = Pₜ / Pₜ₋₁</span>) from scale-invariant lag ratios:
-            <span class="mono">ratio_1_2</span>, <span class="mono">ratio_1_3</span>, and <span class="mono">ratio_1_7</span>.
+            Indian gold (<span class="mono">₹/10g</span>) moves with both global bullion (<span class="mono">GC=F</span>) and the
+            <strong>USD/INR exchange rate</strong> (<span class="mono">INR=X</span>), calibrated for Indian duty &amp; GST parity
+            (currently <strong id="exp-parity">+17.6%</strong>). Trained on <strong>2013–2026 Indian INR data</strong> using
+            <strong>standardized Ridge regression</strong> so short-term lag ratios
+            (<span class="mono">ratio_1_2</span>, <span class="mono">ratio_1_3</span>, <span class="mono">ratio_1_7</span>)
+            produce true scale-invariant next-day forecasts.
           </p>
         </div>
 

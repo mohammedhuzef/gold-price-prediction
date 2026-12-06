@@ -1,4 +1,4 @@
-"""Robust forecasting model used by the gold-price application."""
+"""Robust forecasting model used by the Indian gold-price application."""
 
 from __future__ import annotations
 
@@ -7,35 +7,63 @@ import pandas as pd
 
 
 class RatioLinearRegressor:
-    """Ridge-regularized linear regressor for predicting next-day price ratio from momentum lags."""
+    """Standardized Ridge-regularized linear regressor for next-day price ratios.
 
-    def __init__(self, alpha: float = 1.0):
-        self.alpha = alpha
+    Standardizes momentum lag features to unit variance during Ridge fitting so
+    regularization applies uniformly across tiny (~1%) daily return deviations,
+    then unfolds scaling back into exact closed-form ``intercept_`` and ``coef_``
+    in raw ratio space.
+    """
+
+    def __init__(self, alpha: float = 100.0, standardize: bool = True):
+        self.alpha = float(alpha)
+        self.standardize = standardize
         self.feature_names_in_: list[str] = []
+        self.feature_means_: np.ndarray = np.array([])
+        self.feature_stds_: np.ndarray = np.array([])
         self.intercept_: float = 1.0
         self.coef_: np.ndarray = np.array([])
         self.mean_ratio_: float = 1.0
 
     def fit(self, features: pd.DataFrame, target: pd.Series) -> "RatioLinearRegressor":
         self.feature_names_in_ = list(features.columns)
-        x_values = features.to_numpy(dtype=float)
-        target_values = target.to_numpy(dtype=float)
-        self.mean_ratio_ = float(np.mean(target_values))
+        x_raw = features.to_numpy(dtype=float)
+        y = target.to_numpy(dtype=float)
+        self.mean_ratio_ = float(np.mean(y))
 
-        # Design matrix with intercept column
-        design_matrix = np.column_stack([np.ones(len(x_values)), x_values])
-        n_features = design_matrix.shape[1]
+        if self.standardize:
+            means = np.mean(x_raw, axis=0)
+            stds = np.std(x_raw, axis=0)
+            stds = np.where(stds < 1e-12, 1.0, stds)
+            x_work = (x_raw - means) / stds
+        else:
+            means = np.zeros(x_raw.shape[1], dtype=float)
+            stds = np.ones(x_raw.shape[1], dtype=float)
+            x_work = x_raw
 
-        # Ridge regularized least-squares: (X^T X + alpha * I_reg)^(-1) X^T y
-        reg_matrix = np.eye(n_features)
-        reg_matrix[0, 0] = 0.0  # Do not regularize intercept
+        self.feature_means_ = means
+        self.feature_stds_ = stds
+
+        # Design matrix with unregularized intercept column
+        design_matrix = np.column_stack([np.ones(len(x_work)), x_work])
+        n_cols = design_matrix.shape[1]
+        reg_matrix = np.eye(n_cols)
+        reg_matrix[0, 0] = 0.0
 
         lhs = design_matrix.T @ design_matrix + self.alpha * reg_matrix
-        rhs = design_matrix.T @ target_values
-        parameters = np.linalg.solve(lhs, rhs)
+        rhs = design_matrix.T @ y
+        params = np.linalg.solve(lhs, rhs)
 
-        self.intercept_ = float(parameters[0])
-        self.coef_ = parameters[1:]
+        z_intercept = float(params[0])
+        z_coef = params[1:]
+
+        # Unfold standardization back into raw feature space:
+        # y = z_intercept + sum(z_coef * (x - mean) / std)
+        raw_coef = z_coef / stds
+        raw_intercept = z_intercept - float(np.sum(raw_coef * means))
+
+        self.intercept_ = float(raw_intercept)
+        self.coef_ = raw_coef
         return self
 
     def predict(self, features: pd.DataFrame) -> np.ndarray:
@@ -46,7 +74,10 @@ class RatioLinearRegressor:
         return self.intercept_ + x_values @ self.coef_
 
     def __repr__(self) -> str:
-        return f"RatioLinearRegressor(alpha={self.alpha}, intercept={self.intercept_:.6f})"
+        return (
+            f"RatioLinearRegressor(alpha={self.alpha}, standardize={self.standardize}, "
+            f"intercept={self.intercept_:.6f})"
+        )
 
 
 # Backward-compatibility alias

@@ -32,6 +32,7 @@ function cacheDom() {
     "unit-toggle",
     "tel-usdinr",
     "tel-bench24",
+    "tel-parity",
     "kpi-today-date",
     "kpi-live-price",
     "kpi-today-delta",
@@ -66,9 +67,11 @@ function cacheDom() {
     "wt-shift-8g",
     "wt-1g-both",
     "metrics-obs",
+    "metrics-range",
     "met-mape",
     "met-rmse",
     "met-dir",
+    "retail-history-body",
     "reset-scenario-btn",
     "scenario-unit-tag",
     "scenario-form",
@@ -81,7 +84,7 @@ function cacheDom() {
     "sc-res-price",
     "sc-res-mom",
     "sc-res-ratio",
-    "exp-live-usd",
+    "exp-parity",
     "formula-text",
     "mod-r12",
     "mod-r13",
@@ -168,7 +171,13 @@ function getActiveRates() {
     unitName = `per Troy Oz USD (${state.purity}K)`;
   }
 
-  const predRatio = Number(forecast.predicted_ratio);
+  const isUsd = state.unit === "oz_usd";
+  const predRatio = isUsd
+    ? Number(forecast.predicted_ratio_usd ?? forecast.predicted_ratio)
+    : Number(forecast.predicted_ratio);
+  const r12 = isUsd ? Number(forecast.r12_usd ?? forecast.r12) : Number(forecast.r12);
+  const r13 = isUsd ? Number(forecast.r13_usd ?? forecast.r13) : Number(forecast.r13);
+  const r17 = isUsd ? Number(forecast.r17_usd ?? forecast.r17) : Number(forecast.r17);
   const predictedPrice = currentPriceDisplay * predRatio;
   const priceChange = predictedPrice - currentPriceDisplay;
   const pctChange =
@@ -182,7 +191,11 @@ function getActiveRates() {
     currentPriceDisplay,
     unitSym,
     unitName,
+    isUsd,
     predRatio,
+    r12,
+    r13,
+    r17,
     predictedPrice,
     priceChange,
     pctChange,
@@ -257,6 +270,7 @@ function renderAllViews() {
   // Telemetry strip
   els["tel-usdinr"].textContent = `₹${Number(market.usd_inr).toFixed(2)}`;
   els["tel-bench24"].textContent = fmtMoney(rates.base24, "₹", 0);
+  els["tel-parity"].textContent = `+${Number(market.india_parity_pct ?? 17.64).toFixed(1)}%`;
 
   // KPI 1: Live Price
   const activeTodayPct =
@@ -273,14 +287,22 @@ function renderAllViews() {
   );
   els["kpi-unit-label"].textContent = rates.unitName;
   if (Math.abs(activeTodayPct) < 0.0001) {
-    els["kpi-today-delta"].textContent = "0.00% TODAY";
+    const prevPct = Number(market.last_active_pct_change ?? 0);
+    const prevDate = market.last_active_date || "";
+    if (!rates.isUsd && Math.abs(prevPct) >= 0.01 && prevDate) {
+      els["kpi-today-delta"].textContent = `0.00% TODAY · PREV ${fmtSignedPct(prevPct)}`;
+      applyDeltaClass(els["kpi-today-delta"], prevPct);
+    } else {
+      els["kpi-today-delta"].textContent = "0.00% TODAY";
+      applyDeltaClass(els["kpi-today-delta"], 0);
+    }
   } else {
     els["kpi-today-delta"].textContent = `${fmtSignedMoney(
       todayShift,
       rates.unitSym
     )} (${fmtSignedPct(activeTodayPct)})`;
+    applyDeltaClass(els["kpi-today-delta"], activeTodayPct);
   }
-  applyDeltaClass(els["kpi-today-delta"], activeTodayPct);
 
   // KPI 2: Forecast
   els["kpi-next-date"].textContent = forecast.next_day_str;
@@ -359,35 +381,60 @@ function renderAllViews() {
   const met = modelInfo.metrics;
   if (met) {
     els["metrics-obs"].textContent = `${met.test_observations} holdout days`;
+    els["metrics-range"].textContent = met.date_range || "2013–Present";
     els["met-mape"].textContent = `${Number(met.mape_percent).toFixed(2)}%`;
-    els["met-rmse"].textContent = `$${Number(met.rmse).toFixed(2)}`;
+    const metSym = met.currency === "INR" ? "₹" : "$";
+    els["met-rmse"].textContent = fmtMoney(Number(met.rmse), metSym, 2);
     els["met-dir"].textContent = `${Number(
       met.directional_accuracy_percent
     ).toFixed(1)}%`;
   }
 
+  // 10-Day Verified GoodReturns Retail History
+  const histRows = market.retail_history_10d || [];
+  if (histRows.length > 0) {
+    els["retail-history-body"].innerHTML = histRows
+      .map((row) => {
+        const sh = Number(row.shift_24k_10g || 0);
+        const pct = Number(row.pct_change || 0);
+        const cls = sh > 0 ? "shift-up" : sh < 0 ? "shift-down" : "muted";
+        const shText =
+          sh === 0 ? "0 (0.00%)" : `${fmtSignedMoney(sh, "₹")} (${fmtSignedPct(pct)})`;
+        return `<tr>
+          <td class="mono">${row.date}</td>
+          <td class="mono bold">${fmtMoney(row.rate_24k_10g, "₹", 0)}</td>
+          <td class="mono">${fmtMoney(row.rate_22k_10g, "₹", 0)}</td>
+          <td class="mono ${cls}">${shText}</td>
+        </tr>`;
+      })
+      .join("");
+  } else {
+    els["retail-history-body"].innerHTML =
+      '<tr><td colspan="4" class="muted">Live GoodReturns history unavailable (using COMEX-INR calibration).</td></tr>';
+  }
+
   // Scenario Defaults (only overwrite if user hasn't edited inputs manually)
   els["scenario-unit-tag"].textContent = rates.unitName;
   if (!state.scenarioDirty) {
-    seedScenarioInputs(rates, forecast);
+    seedScenarioInputs(rates);
   }
 
   // Under the hood
-  els["exp-live-usd"].textContent = `${fmtMoney(market.gold_usd, "$", 0)}/oz`;
+  els["exp-parity"].textContent = `+${Number(market.india_parity_pct ?? 17.64).toFixed(1)}%`;
   const b0 = Number(modelInfo.intercept);
   const [b1, b2, b3] = modelInfo.coefficients.map(Number);
   const fmtCoef = (v) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(6)}`;
   els["formula-text"].textContent =
     `R̂ = ${b0.toFixed(6)} ${fmtCoef(b1)}×ratio_1_2 ${fmtCoef(b2)}×ratio_1_3 ${fmtCoef(b3)}×ratio_1_7`;
 
-  els["mod-r12"].textContent = `${forecast.r12.toFixed(4)} (${fmtSignedPct(
-    (forecast.r12 - 1) * 100
+  els["mod-r12"].textContent = `${rates.r12.toFixed(4)} (${fmtSignedPct(
+    (rates.r12 - 1) * 100
   )})`;
-  els["mod-r13"].textContent = `${forecast.r13.toFixed(4)} (${fmtSignedPct(
-    (forecast.r13 - 1) * 100
+  els["mod-r13"].textContent = `${rates.r13.toFixed(4)} (${fmtSignedPct(
+    (rates.r13 - 1) * 100
   )})`;
-  els["mod-r17"].textContent = `${forecast.r17.toFixed(4)} (${fmtSignedPct(
-    (forecast.r17 - 1) * 100
+  els["mod-r17"].textContent = `${rates.r17.toFixed(4)} (${fmtSignedPct(
+    (rates.r17 - 1) * 100
   )})`;
   els["mod-rhat"].textContent = rates.predRatio.toFixed(6);
 
@@ -402,11 +449,11 @@ function renderAllViews() {
   renderChart();
 }
 
-function seedScenarioInputs(rates, forecast) {
+function seedScenarioInputs(rates) {
   const p1 = rates.currentPriceDisplay;
-  const p2 = forecast.r12 > 0 ? p1 / forecast.r12 : p1 * 0.998;
-  const p3 = forecast.r13 > 0 ? p1 / forecast.r13 : p1 * 0.995;
-  const p7 = forecast.r17 > 0 ? p1 / forecast.r17 : p1 * 0.99;
+  const p2 = rates.r12 > 0 ? p1 / rates.r12 : p1 * 0.998;
+  const p3 = rates.r13 > 0 ? p1 / rates.r13 : p1 * 0.995;
+  const p7 = rates.r17 > 0 ? p1 / rates.r17 : p1 * 0.99;
 
   els["sc-p1"].value = p1.toFixed(2);
   els["sc-p2"].value = p2.toFixed(2);
@@ -421,19 +468,31 @@ function renderChart() {
 
   const ch = state.chartData;
   const rates = getActiveRates();
-  const scaleFactor =
-    ch.latest_close_raw > 0 ? rates.currentPriceDisplay / ch.latest_close_raw : 1;
+  const useUsdSeries = rates.isUsd;
+  const rawOpen = useUsdSeries ? ch.open : (ch.open_inr || ch.open);
+  const rawHigh = useUsdSeries ? ch.high : (ch.high_inr || ch.high);
+  const rawLow = useUsdSeries ? ch.low : (ch.low_inr || ch.low);
+  const rawClose = useUsdSeries ? ch.close : (ch.close_inr || ch.close);
+  const rawPred = useUsdSeries ? ch.predicted : (ch.predicted_inr || ch.predicted);
+  const latestRaw = useUsdSeries
+    ? ch.latest_close_raw
+    : (ch.latest_close_inr || ch.latest_close_raw);
+  const futureRaw = useUsdSeries
+    ? ch.future_close_raw
+    : (ch.future_close_inr || ch.future_close_raw);
 
-  const open = ch.open.map((v) => v * scaleFactor);
-  const high = ch.high.map((v) => v * scaleFactor);
-  const low = ch.low.map((v) => v * scaleFactor);
-  const close = ch.close.map((v) => v * scaleFactor);
-  const predicted = ch.predicted.map((v) => (v === null ? null : v * scaleFactor));
+  const scaleFactor = latestRaw > 0 ? rates.currentPriceDisplay / latestRaw : 1;
+
+  const open = rawOpen.map((v) => v * scaleFactor);
+  const high = rawHigh.map((v) => v * scaleFactor);
+  const low = rawLow.map((v) => v * scaleFactor);
+  const close = rawClose.map((v) => v * scaleFactor);
+  const predicted = rawPred.map((v) => (v === null ? null : v * scaleFactor));
 
   const lastDt = ch.timestamps[ch.timestamps.length - 1];
   const lastPrice = close[close.length - 1];
   const futureDt = ch.future_dt;
-  const futureVal = ch.future_close_raw * scaleFactor;
+  const futureVal = futureRaw * scaleFactor;
   const sym = rates.unitSym;
 
   els["chart-title"].textContent = `PRICE TREND & ML FORECAST (${rates.unitName.toUpperCase()})`;
@@ -831,7 +890,7 @@ function bindEvents() {
   els["reset-scenario-btn"].addEventListener("click", () => {
     if (!state.overview) return;
     state.scenarioDirty = false;
-    seedScenarioInputs(getActiveRates(), state.overview.daily_forecast);
+    seedScenarioInputs(getActiveRates());
     els["scenario-result"].classList.add("hidden");
   });
 
