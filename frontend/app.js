@@ -318,21 +318,21 @@ function renderAllViews() {
   applyDeltaClass(els["kpi-forecast-delta"], rates.pctChange);
   els["kpi-ratio-pill"].textContent = `R̂ = ${rates.predRatio.toFixed(6)}`;
 
-  // KPI 3: Signal
+  // KPI 3: Signal (calibrated to Ridge daily return distribution: +/-0.05%)
   const sigCard = els["kpi-signal-card"];
   sigCard.classList.remove("kpi-card-mint", "kpi-card-coral", "kpi-card-amber");
-  if (rates.pctChange >= 0.15) {
+  if (rates.pctChange >= 0.05) {
     sigCard.classList.add("kpi-card-mint");
     els["kpi-signal-title"].textContent = "BULLISH";
-    els["kpi-signal-sub"].textContent = "Buy / Accumulate · Upward momentum";
-  } else if (rates.pctChange <= -0.15) {
+    els["kpi-signal-sub"].textContent = "Buy / Accumulate · Positive expected drift (>= +0.05%)";
+  } else if (rates.pctChange <= -0.05) {
     sigCard.classList.add("kpi-card-coral");
     els["kpi-signal-title"].textContent = "BEARISH";
-    els["kpi-signal-sub"].textContent = "Take Profit / Wait · Soft momentum";
+    els["kpi-signal-sub"].textContent = "Take Profit / Wait · Negative expected drift (<= -0.05%)";
   } else {
     sigCard.classList.add("kpi-card-amber");
     els["kpi-signal-title"].textContent = "NEUTRAL";
-    els["kpi-signal-sub"].textContent = "Consolidation / Hold · Flat band";
+    els["kpi-signal-sub"].textContent = "Consolidation / Hold · Flat expected band (+/-0.05%)";
   }
 
   // KPI 4: COMEX
@@ -767,7 +767,8 @@ async function loadInitial(refresh = false) {
   els["refresh-btn"].disabled = true;
   els["refresh-btn"].classList.add("spinning");
   try {
-    await Promise.all([fetchOverview(refresh), fetchChart(state.timeframe, refresh)]);
+    await fetchOverview(refresh);
+    await fetchChart(state.timeframe, false);
     renderAllViews();
   } catch (err) {
     els["status-pill"].textContent = "FEED ERROR";
