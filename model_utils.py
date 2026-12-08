@@ -1,29 +1,37 @@
-"""Robust forecasting model used by the Indian gold-price application."""
+"""Robust hybrid forecasting model used by the Indian gold-price application."""
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import GradientBoostingRegressor
 
 
 class RatioLinearRegressor:
-    """Standardized Ridge-regularized linear regressor for next-day price ratios.
+    """Hybrid Standardized Ridge + shallow Gradient Boosting regressor for price ratios.
 
-    Standardizes momentum lag features to unit variance during Ridge fitting so
-    regularization applies uniformly across tiny (~1%) daily return deviations,
-    then unfolds scaling back into exact closed-form ``intercept_`` and ``coef_``
-    in raw ratio space.
+    Standardizes momentum lag features to unit variance during Ridge fitting,
+    unfolds scaling back into exact closed-form ``intercept_`` and ``coef_``,
+    and optionally blends with a regularized depth-2 GradientBoostingRegressor
+    (``gbr_weight``) to capture nonlinear trend/mean-reversion regimes.
     """
 
-    def __init__(self, alpha: float = 100.0, standardize: bool = True):
+    def __init__(
+        self,
+        alpha: float = 500.0,
+        standardize: bool = True,
+        gbr_weight: float = 0.70,
+    ):
         self.alpha = float(alpha)
         self.standardize = standardize
+        self.gbr_weight = float(np.clip(gbr_weight, 0.0, 1.0))
         self.feature_names_in_: list[str] = []
         self.feature_means_: np.ndarray = np.array([])
         self.feature_stds_: np.ndarray = np.array([])
         self.intercept_: float = 1.0
         self.coef_: np.ndarray = np.array([])
         self.mean_ratio_: float = 1.0
+        self.gbr_: GradientBoostingRegressor | None = None
 
     def fit(self, features: pd.DataFrame, target: pd.Series) -> "RatioLinearRegressor":
         self.feature_names_in_ = list(features.columns)
@@ -57,13 +65,23 @@ class RatioLinearRegressor:
         z_intercept = float(params[0])
         z_coef = params[1:]
 
-        # Unfold standardization back into raw feature space:
-        # y = z_intercept + sum(z_coef * (x - mean) / std)
         raw_coef = z_coef / stds
         raw_intercept = z_intercept - float(np.sum(raw_coef * means))
 
         self.intercept_ = float(raw_intercept)
         self.coef_ = raw_coef
+
+        if self.gbr_weight > 0.0:
+            self.gbr_ = GradientBoostingRegressor(
+                n_estimators=30,
+                max_depth=2,
+                learning_rate=0.04,
+                min_samples_leaf=25,
+                random_state=42,
+            ).fit(x_raw, y)
+        else:
+            self.gbr_ = None
+
         return self
 
     def predict(self, features: pd.DataFrame) -> np.ndarray:
@@ -71,12 +89,16 @@ class RatioLinearRegressor:
         if missing_features:
             raise ValueError(f"Missing model features: {', '.join(sorted(missing_features))}")
         x_values = features[self.feature_names_in_].to_numpy(dtype=float)
-        return self.intercept_ + x_values @ self.coef_
+        linear_pred = self.intercept_ + x_values @ self.coef_
+        if self.gbr_ is not None and self.gbr_weight > 0.0:
+            gbr_pred = self.gbr_.predict(x_values)
+            return (1.0 - self.gbr_weight) * linear_pred + self.gbr_weight * gbr_pred
+        return linear_pred
 
     def __repr__(self) -> str:
         return (
-            f"RatioLinearRegressor(alpha={self.alpha}, standardize={self.standardize}, "
-            f"intercept={self.intercept_:.6f})"
+            f"RatioLinearRegressor(alpha={self.alpha}, gbr_weight={self.gbr_weight}, "
+            f"standardize={self.standardize}, intercept={self.intercept_:.6f})"
         )
 
 

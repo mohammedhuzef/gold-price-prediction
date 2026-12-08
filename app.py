@@ -87,6 +87,7 @@ async def api_overview(request):
         "model_info": {
             "intercept": b0,
             "coefficients": coefs,
+            "gbr_weight": float(getattr(model, "gbr_weight", 0.0)),
             "feature_names": list(getattr(model, "feature_names_in_", ["ratio_1_2", "ratio_1_3", "ratio_1_7"])),
             "metrics": model_metrics,
         },

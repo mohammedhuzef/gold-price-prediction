@@ -139,17 +139,23 @@ def build_indian_dataset() -> tuple[pd.DataFrame, float]:
     raise FileNotFoundError("No historical dataset found and live market download failed.")
 
 
-def select_best_alpha(x_train: pd.DataFrame, y_train: pd.Series) -> float:
-    """Choose Ridge alpha using chronological TimeSeriesSplit CV on RMSE of next-day ratios."""
-    alphas = [10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0]
+def select_best_params(x_train: pd.DataFrame, y_train: pd.Series) -> tuple[float, float]:
+    """Select (alpha, gbr_weight) via chronological TimeSeriesSplit CV on ratio RMSE."""
+    candidates = [
+        (500.0, 0.0),
+        (1000.0, 0.0),
+        (500.0, 0.50),
+        (500.0, 0.65),
+        (500.0, 0.70),
+    ]
     tscv = TimeSeriesSplit(n_splits=5)
-    best_alpha = 250.0
+    best_params = (500.0, 0.50)
     best_mse = float("inf")
 
-    for alpha in alphas:
+    for alpha, gbr_w in candidates:
         fold_mses = []
         for tr_idx, val_idx in tscv.split(x_train):
-            reg = RatioLinearRegressor(alpha=alpha, standardize=True).fit(
+            reg = RatioLinearRegressor(alpha=alpha, standardize=True, gbr_weight=gbr_w).fit(
                 x_train.iloc[tr_idx], y_train.iloc[tr_idx]
             )
             preds = reg.predict(x_train.iloc[val_idx])
@@ -158,9 +164,9 @@ def select_best_alpha(x_train: pd.DataFrame, y_train: pd.Series) -> float:
         mean_mse = float(np.mean(fold_mses))
         if mean_mse < best_mse:
             best_mse = mean_mse
-            best_alpha = alpha
+            best_params = (alpha, gbr_w)
 
-    return best_alpha
+    return best_params
 
 
 def main() -> None:
@@ -186,8 +192,10 @@ def main() -> None:
     x_train, x_test = x.iloc[:split_index], x.iloc[split_index:]
     y_train, y_test = y.iloc[:split_index], y.iloc[split_index:]
 
-    best_alpha = select_best_alpha(x_train, y_train)
-    model = RatioLinearRegressor(alpha=best_alpha, standardize=True).fit(x_train, y_train)
+    best_alpha, best_gbr_weight = select_best_params(x_train, y_train)
+    model = RatioLinearRegressor(
+        alpha=best_alpha, standardize=True, gbr_weight=best_gbr_weight
+    ).fit(x_train, y_train)
 
     predicted_ratios = model.predict(x_test)
     previous_prices = model_df["price_1_day_ago"].iloc[split_index:].to_numpy()
@@ -204,8 +212,8 @@ def main() -> None:
         np.mean(np.sign(predicted_ratios - 1.0) == np.sign(y_test.to_numpy() - 1.0)) * 100.0
     )
 
-    print("\nModel: Standardized Indian Momentum Ratio Regressor (₹ INR / 10g 24K)")
-    print(f"Selected alpha (TimeSeriesSplit CV): {best_alpha}")
+    print("\nModel: Hybrid Indian Momentum Ratio Regressor (Ridge + GBR, ₹ INR / 10g 24K)")
+    print(f"Selected params (TimeSeriesSplit CV): alpha={best_alpha}, gbr_weight={best_gbr_weight}")
     print(f"Total observations: {len(model_df)} (Train: {len(x_train)}, Test: {len(x_test)})")
     print(f"MAE:  ₹{mae:,.2f} per 10g (24K)")
     print(f"RMSE: ₹{rmse:,.2f} per 10g (24K)")
@@ -218,7 +226,7 @@ def main() -> None:
     joblib.dump(model, MODEL_PATH)
 
     metrics = {
-        "model_name": "Standardized Indian Momentum Ratio Regressor",
+        "model_name": "Hybrid Indian Momentum Ratio Regressor (Ridge + GBR)",
         "currency": "INR",
         "unit": "₹ per 10g (24K)",
         "dataset_source": "COMEX GC=F × USD/INR (INR=X) + GoodReturns India Parity",
@@ -227,6 +235,7 @@ def main() -> None:
         "train_observations": int(len(x_train)),
         "test_observations": int(len(y_test)),
         "alpha": float(best_alpha),
+        "gbr_weight": float(best_gbr_weight),
         "india_parity_factor": round(parity_factor, 4),
         "mape_percent": round(mape, 3),
         "mae": round(mae, 2),

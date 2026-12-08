@@ -86,6 +86,7 @@ function cacheDom() {
     "sc-res-ratio",
     "exp-parity",
     "formula-text",
+    "formula-sub",
     "mod-r12",
     "mod-r13",
     "mod-r17",
@@ -420,12 +421,21 @@ function renderAllViews() {
   }
 
   // Under the hood
-  els["exp-parity"].textContent = `+${Number(market.india_parity_pct ?? 17.64).toFixed(1)}%`;
+  els["exp-parity"].textContent = `+${Number(market.india_parity_pct ?? 16.06).toFixed(1)}%`;
   const b0 = Number(modelInfo.intercept);
   const [b1, b2, b3] = modelInfo.coefficients.map(Number);
+  const gbrW = Number(modelInfo.gbr_weight ?? 0);
   const fmtCoef = (v) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(6)}`;
-  els["formula-text"].textContent =
-    `R̂ = ${b0.toFixed(6)} ${fmtCoef(b1)}×ratio_1_2 ${fmtCoef(b2)}×ratio_1_3 ${fmtCoef(b3)}×ratio_1_7`;
+  const ridgeExpr = `${b0.toFixed(6)} ${fmtCoef(b1)}×ratio_1_2 ${fmtCoef(b2)}×ratio_1_3 ${fmtCoef(b3)}×ratio_1_7`;
+  if (gbrW > 0) {
+    const rw = (1 - gbrW).toFixed(2);
+    const gw = gbrW.toFixed(2);
+    els["formula-text"].textContent = `R̂ = ${rw}×(${ridgeExpr}) + ${gw}×GBR_depth2(lags)`;
+    els["formula-sub"].textContent = `Blend (${Math.round((1 - gbrW) * 100)}% Ridge + ${Math.round(gbrW * 100)}% GBR) · Tomorrow = Today × R̂`;
+  } else {
+    els["formula-text"].textContent = `R̂ = ${ridgeExpr}`;
+    els["formula-sub"].textContent = "Predicted Tomorrow = Today's Price × R̂";
+  }
 
   els["mod-r12"].textContent = `${rates.r12.toFixed(4)} (${fmtSignedPct(
     (rates.r12 - 1) * 100

@@ -1,23 +1,24 @@
 {
-  "model_name": "Standardized Indian Momentum Ratio Regressor",
+  "model_name": "Hybrid Indian Momentum Ratio Regressor (Ridge + GBR)",
   "currency": "INR",
   "unit": "\u20b9 per 10g (24K)",
   "dataset_source": "COMEX GC=F \u00d7 USD/INR (INR=X) + GoodReturns India Parity",
-  "date_range": "2013-01-11 to 2026-12-04",
-  "total_observations": 3496,
-  "train_observations": 2796,
+  "date_range": "2013-01-11 to 2026-12-08",
+  "total_observations": 3498,
+  "train_observations": 2798,
   "test_observations": 700,
-  "alpha": 1000.0,
-  "india_parity_factor": 1.1764,
-  "mape_percent": 1.087,
-  "mae": 1366.66,
-  "rmse": 2071.4,
+  "alpha": 500.0,
+  "gbr_weight": 0.5,
+  "india_parity_factor": 1.1606,
+  "mape_percent": 1.085,
+  "mae": 1346.3,
+  "rmse": 2041.94,
   "r2": 0.9964,
   "directional_accuracy_percent": 54.0,
-  "intercept": 1.08155,
+  "intercept": 1.091012,
   "coefficients": {
-    "ratio_1_2": -0.069146,
-    "ratio_1_3": -0.008026,
-    "ratio_1_7": -0.004071
+    "ratio_1_2": -0.083422,
+    "ratio_1_3": -0.003383,
+    "ratio_1_7": -0.003899
   }
 }

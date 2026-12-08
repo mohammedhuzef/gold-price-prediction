@@ -2,29 +2,7 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 
-class RatioLinearRegressor:
-    def fit(self, features: pd.DataFrame, target: pd.Series):
-        self.feature_names_in_ = list(features.columns)
-        x_values = features.to_numpy(dtype=float)
-        design_matrix = np.column_stack([np.ones(len(x_values)), x_values])
-        n_features = design_matrix.shape[1]
-        reg_matrix = np.eye(n_features)
-        reg_matrix[0, 0] = 0.0
-        alpha = 1.0
-        lhs = design_matrix.T @ design_matrix + alpha * reg_matrix
-        rhs = design_matrix.T @ target.to_numpy(dtype=float)
-        parameters = np.linalg.solve(lhs, rhs)
-        self.intercept_ = float(parameters[0])
-        self.coef_ = parameters[1:]
-        self.mean_ratio_ = float(np.mean(target.to_numpy(dtype=float)))
-        return self
-
-    def predict(self, features: pd.DataFrame) -> np.ndarray:
-        missing_features = set(self.feature_names_in_) - set(features.columns)
-        if missing_features:
-            raise ValueError(f"Missing model features: {', '.join(sorted(missing_features))}")
-        x_values = features[self.feature_names_in_].to_numpy(dtype=float)
-        return self.intercept_ + x_values @ self.coef_
+from model_utils import RatioLinearRegressor
 
 hist = yf.Ticker("GC=F").history(period="10y")
 df = pd.DataFrame({

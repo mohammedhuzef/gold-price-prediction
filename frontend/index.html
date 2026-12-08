@@ -383,7 +383,7 @@
             <div class="section-kicker">TRANSPARENT ML ENGINE</div>
             <h2>UNDER THE HOOD</h2>
           </div>
-          <span class="nb-tag nb-tag-ink">RIDGE RATIO</span>
+          <span class="nb-tag nb-tag-ink">RIDGE + GBR</span>
         </div>
 
         <div class="explain-block">
@@ -391,17 +391,17 @@
           <p>
             Indian gold (<span class="mono">₹/10g</span>) moves with both global bullion (<span class="mono">GC=F</span>) and the
             <strong>USD/INR exchange rate</strong> (<span class="mono">INR=X</span>), calibrated for Indian duty &amp; GST parity
-            (currently <strong id="exp-parity">+17.6%</strong>). Trained on <strong>2013–2026 Indian INR data</strong> using
-            <strong>standardized Ridge regression</strong> so short-term lag ratios
+            (currently <strong id="exp-parity">+16.1%</strong>). Trained on <strong>2013–2026 Indian INR data</strong> using a
+            <strong>Hybrid Standardized Ridge + Gradient Boosting ensemble</strong> so short-term lag ratios
             (<span class="mono">ratio_1_2</span>, <span class="mono">ratio_1_3</span>, <span class="mono">ratio_1_7</span>)
             produce true scale-invariant next-day forecasts.
           </p>
         </div>
 
         <div class="formula-box">
-          <div class="formula-label">FITTED RIDGE EQUATION</div>
+          <div class="formula-label">HYBRID RIDGE + GBR EQUATION</div>
           <div class="formula-code mono" id="formula-text">Loading equation...</div>
-          <div class="formula-sub mono">Predicted Tomorrow = Today's Price × R̂</div>
+          <div class="formula-sub mono" id="formula-sub">Predicted Tomorrow = Today's Price × R̂</div>
         </div>
 
         <div class="live-inputs-grid">
