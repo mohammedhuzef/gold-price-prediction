@@ -280,7 +280,9 @@ function renderAllViews() {
       : Number(market.today_pct_change);
   const todayShift = rates.currentPriceDisplay * (activeTodayPct / 100);
 
-  els["kpi-today-date"].textContent = forecast.today_str;
+  els["kpi-today-date"].textContent = rates.isUsd
+    ? forecast.today_str
+    : (forecast.indian_today_str || forecast.today_str);
   els["kpi-live-price"].textContent = fmtMoney(
     rates.currentPriceDisplay,
     rates.unitSym,
@@ -306,7 +308,9 @@ function renderAllViews() {
   }
 
   // KPI 2: Forecast
-  els["kpi-next-date"].textContent = forecast.next_day_str;
+  els["kpi-next-date"].textContent = rates.isUsd
+    ? forecast.next_day_str
+    : (forecast.indian_next_day_str || forecast.next_day_str);
   els["kpi-forecast-price"].textContent = fmtMoney(
     rates.predictedPrice,
     rates.unitSym,
@@ -561,13 +565,21 @@ function renderChart() {
     }
   }
 
+  const liveLabelDate = rates.isUsd
+    ? ch.today_str
+    : (state.overview.daily_forecast.indian_today_str || ch.today_str);
+  const targetLabelText =
+    ch.timeframe === "1d"
+      ? `Forecast Target (${rates.isUsd ? ch.next_day_str : (state.overview.daily_forecast.indian_next_day_str || ch.next_day_str)})`
+      : ch.target_label;
+
   // Forecast target segment
   traces.push({
     type: "scatter",
     mode: "lines+markers",
     x: [lastDt, futureDt],
     y: [lastPrice, futureVal],
-    name: ch.target_label,
+    name: targetLabelText,
     line: { color: "#0A0A0A", width: 3, dash: "dash" },
     marker: {
       size: [7, 15],
@@ -583,7 +595,7 @@ function renderChart() {
     {
       x: futureDt,
       y: futureVal,
-      text: `<b>${ch.target_label}</b><br>${fmtMoney(futureVal, sym, 2)} (${fmtSignedPct(
+      text: `<b>${targetLabelText}</b><br>${fmtMoney(futureVal, sym, 2)} (${fmtSignedPct(
         rates.pctChange
       )})`,
       showarrow: true,
@@ -602,7 +614,7 @@ function renderChart() {
     {
       x: lastDt,
       y: lastPrice,
-      text: `<b>LIVE (${ch.today_str})</b><br>${fmtMoney(lastPrice, sym, 2)}`,
+      text: `<b>LIVE (${liveLabelDate})</b><br>${fmtMoney(lastPrice, sym, 2)}`,
       showarrow: true,
       arrowhead: 2,
       arrowsize: 1.1,

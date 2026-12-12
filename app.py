@@ -74,7 +74,11 @@ async def api_overview(request):
             status_code=503,
         )
 
-    daily_forecast = compute_daily_forecast(model, df_daily)
+    daily_forecast = compute_daily_forecast(
+        model,
+        df_daily,
+        retail_latest_date=live_market.get("retail_latest_date"),
+    )
     daily_forecast["using_local_fallback"] = using_local_fallback
 
     b0 = float(getattr(model, "intercept_", 1.0))

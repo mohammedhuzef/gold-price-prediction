@@ -230,6 +230,13 @@ def fetch_live_market_overview(use_cache: bool = True) -> dict[str, Any]:
             if retail_history:
                 live_data["retail_history_10d"] = retail_history
                 latest_row = retail_history[0]
+                try:
+                    parsed_dt = pd.to_datetime(latest_row["date"], errors="coerce")
+                    if pd.notna(parsed_dt):
+                        live_data["retail_latest_date"] = parsed_dt.date().isoformat()
+                        live_data["retail_latest_str"] = parsed_dt.strftime("%d %b %Y")
+                except Exception:
+                    pass
                 if live_data["today_pct_change"] == 0.0:
                     live_data["today_shift_10g"] = latest_row["shift_24k_10g"]
                     live_data["today_pct_change"] = latest_row["pct_change"]
@@ -439,7 +446,11 @@ def _predict_from_series(model: Any, close_values: np.ndarray) -> tuple[float, f
     return r12, r13, r17, predicted_ratio
 
 
-def compute_daily_forecast(model: Any, df_daily: pd.DataFrame) -> dict[str, Any]:
+def compute_daily_forecast(
+    model: Any,
+    df_daily: pd.DataFrame,
+    retail_latest_date: str | None = None,
+) -> dict[str, Any]:
     """Compute next-day ML multiplier on real Indian INR gold prices (and USD COMEX)."""
     if df_daily.empty or len(df_daily) < 8:
         raise ValueError("Insufficient market data (need at least 8 daily observations).")
@@ -456,6 +467,16 @@ def compute_daily_forecast(model: Any, df_daily: pd.DataFrame) -> dict[str, Any]
 
     latest_market_date = df_daily["Datetime"].iloc[-1].date()
     next_trading_day = (pd.Timestamp(latest_market_date) + pd.offsets.BDay(1)).date()
+
+    indian_today_date = latest_market_date
+    if retail_latest_date:
+        try:
+            parsed_retail = pd.to_datetime(retail_latest_date).date()
+            if parsed_retail > indian_today_date:
+                indian_today_date = parsed_retail
+        except Exception:
+            pass
+    indian_next_day = (pd.Timestamp(indian_today_date) + pd.offsets.BDay(1)).date()
 
     return {
         # Primary Indian INR forecast metrics
@@ -475,6 +496,8 @@ def compute_daily_forecast(model: Any, df_daily: pd.DataFrame) -> dict[str, Any]
         "next_trading_day": next_trading_day.isoformat(),
         "today_str": latest_market_date.strftime("%d %b %Y"),
         "next_day_str": next_trading_day.strftime("%d %b %Y"),
+        "indian_today_str": indian_today_date.strftime("%d %b %Y"),
+        "indian_next_day_str": indian_next_day.strftime("%d %b %Y"),
     }
 
 
@@ -530,7 +553,11 @@ def build_chart_payload(
     if df_daily.empty or len(df_daily) < 8:
         raise ValueError("Market data is unavailable. Add a valid CSV file in the data folder.")
 
-    forecast_meta = compute_daily_forecast(model, df_daily)
+    forecast_meta = compute_daily_forecast(
+        model,
+        df_daily,
+        retail_latest_date=market.get("retail_latest_date"),
+    )
     fallback_used = daily_fallback
 
     if tf == "1d":
